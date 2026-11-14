@@ -15,15 +15,18 @@ hl.window_rule({
 -- Gaming
 local gamingApps = "^(steam_app.*|gamescope)$"
 local gamingWorkspace = "name:gaming"
+local umuClass = "^(steam_app_default)$" -- Lutris/umu: games and launchers alike
 
 hl.window_rule({ match = { content = "game" }, workspace = gamingWorkspace })
 hl.window_rule({ match = { xdg_tag = "^(.*game.*)$" }, workspace = gamingWorkspace, fullscreen_state = 2, content = "game", sync_fullscreen = true })
 hl.window_rule({ match = { class = gamingApps }, workspace = gamingWorkspace })
 hl.window_rule({ match = { class = "^(steam)$", title = "^(Friends List)$" }, float = true })
 hl.window_rule({ match = { class = "^(steam)$", title = "^(Launching\\.{3})$" }, float = true, center = true, workspace = gamingWorkspace })
+-- Steam games (steam_app_<id>) and gamescope: fullscreen straight from the rule.
 hl.window_rule({
     match = {
-        class         = gamingApps,
+        initial_class = gamingApps,
+        class         = "negative:" .. umuClass,
         title         = "^(.+)$",
         initial_title = "negative:^(.*\\\\home\\\\.*)$",
     },
@@ -43,6 +46,60 @@ hl.window_rule({
     fullscreen       = false,
     fullscreen_state = 0,
     workspace        = gamingWorkspace,
+})
+
+-- Lutris/umu windows all share the class steam_app_default, launchers included. Battle.net's
+-- own windows (main window, Add a Friend, Settings, chats...) have arbitrary titles, so rules
+-- can't tell them from games. They do all belong to the Battle.net.exe process, while games run
+-- as their own process - so games are picked out by process when they open, tagged "game" and
+-- fullscreened here instead of by a static rule.
+local launcherProcesses = { "Battle.net.exe" }
+
+local function isLauncherWindow(w)
+    local f = io.open("/proc/" .. tostring(w.pid) .. "/cmdline", "rb")
+    if not f then return false end
+    local cmdline = f:read("*a") or ""
+    f:close()
+    for _, name in ipairs(launcherProcesses) do
+        if cmdline:find(name, 1, true) then return true end
+    end
+    return false
+end
+
+local function isUmuGame(w)
+    return w.class == "steam_app_default"
+        and w.title ~= ""
+        and w.initial_title ~= ""
+        and not w.initial_title:find("\\home\\", 1, true)
+        and not isLauncherWindow(w)
+end
+
+hl.on("window.open", function(w)
+    if not isUmuGame(w) then return end
+    hl.dispatch(hl.dsp.window.tag({ tag = "+game", window = w }))
+    hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 2, client = 2, window = w }))
+end)
+
+hl.window_rule({
+    match = { tag = "game" },
+    decorate        = false,
+    sync_fullscreen = true,
+})
+-- Content type can only be set when a window opens, before the hook runs, so every titled
+-- umu window gets it (vrr = 3 and direct_scanout = 2 rely on it for games). It has no effect
+-- on launcher windows since they never go fullscreen.
+hl.window_rule({
+    match = {
+        class         = umuClass,
+        title         = "^(.+)$",
+        initial_title = "negative:^(.*\\\\home\\\\.*)$",
+    },
+    content = "game",
+})
+-- Launcher windows: ignore their own fullscreen/maximize requests too
+hl.window_rule({
+    match = { class = umuClass, tag = "negative:game" },
+    suppress_event = "fullscreen maximize",
 })
 
 -- Apps
