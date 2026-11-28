@@ -86,7 +86,7 @@ hl.window_rule({
     sync_fullscreen = true,
 })
 -- Content type can only be set when a window opens, before the hook runs, so every titled
--- umu window gets it (vrr = 3 and direct_scanout = 2 rely on it for games). It has no effect
+-- umu window gets it (vrr = 3 relies on it for games). It has no effect
 -- on launcher windows since they never go fullscreen.
 hl.window_rule({
     match = {
